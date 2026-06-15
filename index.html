@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="A modern, feature-rich To-Do List web application with categories, priorities, dark mode, drag & drop, statistics dashboard, and local storage persistence." />
+  <meta name="keywords" content="todo, task manager, productivity, to-do list, planner" />
+  <meta name="author" content="TaskFlow" />
+  <title>TaskFlow – Modern To-Do List App</title>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Feather Icons CDN -->
+  <script src="https://unpkg.com/feather-icons/dist/feather.min.js"></script>
+
+  <!-- jsPDF for PDF export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <!-- SortableJS for drag & drop -->
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ============================================================
+       TOAST NOTIFICATION CONTAINER
+  ============================================================ -->
+  <div id="toast-container" role="region" aria-live="polite" aria-label="Notifications"></div>
+
+  <!-- ============================================================
+       DELETE CONFIRMATION MODAL
+  ============================================================ -->
+  <div id="delete-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" hidden>
+    <div class="modal-box">
+      <div class="modal-icon danger">
+        <i data-feather="trash-2"></i>
+      </div>
+      <h2 id="delete-modal-title">Delete Task?</h2>
+      <p>This action cannot be undone. Are you sure you want to permanently delete this task?</p>
+      <div class="modal-actions">
+        <button id="delete-cancel-btn" class="btn btn-ghost" aria-label="Cancel deletion">Cancel</button>
+        <button id="delete-confirm-btn" class="btn btn-danger" aria-label="Confirm deletion">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       TASK FORM MODAL (Add / Edit)
+  ============================================================ -->
+  <div id="task-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="task-modal-title" hidden>
+    <div class="modal-box modal-box--large">
+      <div class="modal-header">
+        <h2 id="task-modal-title">Add New Task</h2>
+        <button id="task-modal-close" class="icon-btn" aria-label="Close task form">
+          <i data-feather="x"></i>
+        </button>
+      </div>
+
+      <form id="task-form" novalidate>
+        <!-- Task Title -->
+        <div class="form-group">
+          <label for="task-title">Task Title <span class="required">*</span></label>
+          <input type="text" id="task-title" placeholder="What needs to be done?" maxlength="120" autocomplete="off" />
+          <span class="field-error" id="title-error" role="alert"></span>
+        </div>
+
+        <!-- Task Description -->
+        <div class="form-group">
+          <label for="task-desc">Description <span class="optional">(optional)</span></label>
+          <textarea id="task-desc" placeholder="Add notes, details, or context…" rows="3" maxlength="500"></textarea>
+          <div class="char-count"><span id="desc-count">0</span>/500</div>
+        </div>
+
+        <!-- Category + Priority row -->
+        <div class="form-row">
+          <div class="form-group">
+            <label for="task-category">Category</label>
+            <div class="select-wrapper">
+              <select id="task-category">
+                <option value="personal">🏠 Personal</option>
+                <option value="work">💼 Work</option>
+                <option value="study">📚 Study</option>
+                <option value="shopping">🛒 Shopping</option>
+              </select>
+              <i data-feather="chevron-down" class="select-icon"></i>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="task-priority">Priority</label>
+            <div class="priority-picker" id="priority-picker" role="radiogroup" aria-label="Task priority">
+              <label class="priority-option priority-low" title="Low priority">
+                <input type="radio" name="priority" value="low" checked />
+                <span>Low</span>
+              </label>
+              <label class="priority-option priority-medium" title="Medium priority">
+                <input type="radio" name="priority" value="medium" />
+                <span>Med</span>
+              </label>
+              <label class="priority-option priority-high" title="High priority">
+                <input type="radio" name="priority" value="high" />
+                <span>High</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Due Date + Time row -->
+        <div class="form-row">
+          <div class="form-group">
+            <label for="task-due-date">Due Date</label>
+            <input type="date" id="task-due-date" />
+            <span class="field-error" id="date-error" role="alert"></span>
+          </div>
+          <div class="form-group">
+            <label for="task-due-time">Due Time</label>
+            <input type="time" id="task-due-time" />
+          </div>
+        </div>
+
+        <!-- Custom Category -->
+        <div class="form-group" id="custom-category-group" hidden>
+          <label for="custom-category">Custom Category Name</label>
+          <input type="text" id="custom-category" placeholder="Enter category name…" maxlength="30" />
+        </div>
+
+        <div class="form-actions">
+          <button type="button" id="form-cancel-btn" class="btn btn-ghost">Cancel</button>
+          <button type="submit" id="form-submit-btn" class="btn btn-primary">
+            <i data-feather="plus"></i>
+            <span id="submit-btn-label">Add Task</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       TASK DETAIL / NOTES MODAL
+  ============================================================ -->
+  <div id="detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" hidden>
+    <div class="modal-box modal-box--large">
+      <div class="modal-header">
+        <h2 id="detail-modal-title">Task Details</h2>
+        <button id="detail-modal-close" class="icon-btn" aria-label="Close task details">
+          <i data-feather="x"></i>
+        </button>
+      </div>
+      <div id="detail-modal-body" class="detail-body"></div>
+      <div class="modal-actions" style="justify-content:flex-end">
+        <button id="detail-edit-btn" class="btn btn-primary">
+          <i data-feather="edit-2"></i> Edit Task
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       CALENDAR VIEW MODAL
+  ============================================================ -->
+  <div id="calendar-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="calendar-modal-title" hidden>
+    <div class="modal-box modal-box--large">
+      <div class="modal-header">
+        <h2 id="calendar-modal-title">📅 Calendar View</h2>
+        <button id="calendar-modal-close" class="icon-btn" aria-label="Close calendar">
+          <i data-feather="x"></i>
+        </button>
+      </div>
+      <div class="calendar-nav">
+        <button id="cal-prev" class="icon-btn" aria-label="Previous month"><i data-feather="chevron-left"></i></button>
+        <span id="cal-month-label" class="cal-month-label"></span>
+        <button id="cal-next" class="icon-btn" aria-label="Next month"><i data-feather="chevron-right"></i></button>
+      </div>
+      <div id="calendar-grid" class="calendar-grid"></div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       PROFILE MODAL
+  ============================================================ -->
+  <div id="profile-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="profile-modal-title" hidden>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="profile-modal-title">👤 User Profile</h2>
+        <button id="profile-modal-close" class="icon-btn" aria-label="Close profile"><i data-feather="x"></i></button>
+      </div>
+      <div class="profile-body">
+        <div class="profile-avatar-wrapper">
+          <div class="profile-avatar" id="profile-avatar-display">T</div>
+          <div class="profile-avatar-badges">
+            <span class="badge badge-accent" id="profile-badge">New User</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="profile-name">Your Name</label>
+          <input type="text" id="profile-name" placeholder="Enter your name" maxlength="30" />
+        </div>
+        <div class="form-group">
+          <label for="profile-avatar-color">Avatar Color</label>
+          <input type="color" id="profile-avatar-color" value="#6c63ff" class="color-picker" />
+        </div>
+        <div class="profile-stats-grid" id="profile-stats"></div>
+        <button id="save-profile-btn" class="btn btn-primary" style="width:100%;margin-top:1rem;">Save Profile</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       IMPORT MODAL
+  ============================================================ -->
+  <div id="import-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="import-modal-title" hidden>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="import-modal-title">📥 Import Tasks</h2>
+        <button id="import-modal-close" class="icon-btn" aria-label="Close import"><i data-feather="x"></i></button>
+      </div>
+      <div class="import-body">
+        <p class="import-hint">Upload a CSV file previously exported from TaskFlow. The file must have the correct column headers.</p>
+        <label class="file-drop-zone" id="file-drop-zone" for="csv-file-input">
+          <i data-feather="upload-cloud"></i>
+          <span>Drag & drop your CSV here, or <strong>browse</strong></span>
+          <input type="file" id="csv-file-input" accept=".csv" hidden />
+        </label>
+        <p id="import-file-name" class="import-file-name"></p>
+        <div class="modal-actions" style="justify-content:flex-end">
+          <button id="import-cancel-btn" class="btn btn-ghost">Cancel</button>
+          <button id="import-confirm-btn" class="btn btn-primary" disabled>Import</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       SIDEBAR / NAV
+  ============================================================ -->
+  <aside id="sidebar" class="sidebar" aria-label="Sidebar navigation">
+    <div class="sidebar-header">
+      <div class="brand">
+        <div class="brand-icon">✓</div>
+        <span class="brand-name">TaskFlow</span>
+      </div>
+      <button id="sidebar-toggle" class="icon-btn sidebar-toggle-btn" aria-label="Toggle sidebar" aria-expanded="true">
+        <i data-feather="sidebar"></i>
+      </button>
+    </div>
+
+    <!-- Profile mini card -->
+    <div class="sidebar-profile" id="sidebar-profile-card" role="button" tabindex="0" aria-label="Open profile">
+      <div class="sidebar-avatar" id="sidebar-avatar">T</div>
+      <div class="sidebar-profile-info">
+        <span id="sidebar-username">User</span>
+        <span class="sidebar-role">Task Manager</span>
+      </div>
+      <i data-feather="chevron-right" class="sidebar-profile-arrow"></i>
+    </div>
+
+    <!-- Navigation -->
+    <nav class="sidebar-nav" aria-label="Main navigation">
+      <ul role="list">
+        <li>
+          <a href="#" class="nav-item active" data-view="dashboard" aria-label="Dashboard" role="menuitem">
+            <i data-feather="grid"></i><span>Dashboard</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="tasks" aria-label="All Tasks" role="menuitem">
+            <i data-feather="list"></i><span>All Tasks</span>
+            <span class="nav-badge" id="nav-all-count">0</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="today" aria-label="Today" role="menuitem">
+            <i data-feather="sun"></i><span>Today</span>
+            <span class="nav-badge" id="nav-today-count">0</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="upcoming" aria-label="Upcoming" role="menuitem">
+            <i data-feather="calendar"></i><span>Upcoming</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="overdue" aria-label="Overdue" role="menuitem">
+            <i data-feather="alert-circle"></i><span>Overdue</span>
+            <span class="nav-badge nav-badge--danger" id="nav-overdue-count">0</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="completed" aria-label="Completed" role="menuitem">
+            <i data-feather="check-circle"></i><span>Completed</span>
+          </a>
+        </li>
+      </ul>
+
+      <!-- Categories -->
+      <div class="nav-section-title">Categories</div>
+      <ul role="list" id="category-nav-list">
+        <li>
+          <a href="#" class="nav-item" data-view="cat-personal" aria-label="Personal tasks" role="menuitem">
+            <span class="cat-dot cat-personal"></span><span>Personal</span>
+            <span class="nav-badge" id="nav-personal-count">0</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="cat-work" aria-label="Work tasks" role="menuitem">
+            <span class="cat-dot cat-work"></span><span>Work</span>
+            <span class="nav-badge" id="nav-work-count">0</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="cat-study" aria-label="Study tasks" role="menuitem">
+            <span class="cat-dot cat-study"></span><span>Study</span>
+            <span class="nav-badge" id="nav-study-count">0</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="nav-item" data-view="cat-shopping" aria-label="Shopping tasks" role="menuitem">
+            <span class="cat-dot cat-shopping"></span><span>Shopping</span>
+            <span class="nav-badge" id="nav-shopping-count">0</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+
+    <!-- Sidebar Footer -->
+    <div class="sidebar-footer">
+      <button id="theme-toggle-btn" class="sidebar-footer-btn" aria-label="Toggle dark/light mode">
+        <i data-feather="moon" id="theme-icon"></i><span id="theme-label">Dark Mode</span>
+      </button>
+      <button class="sidebar-footer-btn" id="open-calendar-btn" aria-label="Open calendar view">
+        <i data-feather="calendar"></i><span>Calendar</span>
+      </button>
+      <button class="sidebar-footer-btn" id="open-profile-btn" aria-label="Open profile">
+        <i data-feather="user"></i><span>Profile</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ============================================================
+       MAIN CONTENT
+  ============================================================ -->
+  <main id="main-content" class="main-content" role="main">
+
+    <!-- ---- TOP BAR ---- -->
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <button id="mobile-menu-btn" class="icon-btn mobile-only" aria-label="Open menu" aria-expanded="false">
+          <i data-feather="menu"></i>
+        </button>
+        <div class="topbar-title" id="page-title">Dashboard</div>
+      </div>
+      <div class="topbar-right">
+        <!-- Search -->
+        <div class="search-wrapper" role="search">
+          <i data-feather="search" class="search-icon"></i>
+          <input type="search" id="search-input" placeholder="Search tasks…" aria-label="Search tasks" autocomplete="off" />
+          <button id="search-clear-btn" class="icon-btn search-clear" aria-label="Clear search" hidden>
+            <i data-feather="x"></i>
+          </button>
+        </div>
+
+        <!-- Filter dropdown -->
+        <div class="dropdown-wrapper" id="filter-dropdown-wrapper">
+          <button id="filter-btn" class="icon-btn" aria-label="Filter tasks" aria-haspopup="true" aria-expanded="false">
+            <i data-feather="filter"></i>
+            <span class="filter-active-dot" id="filter-active-dot" hidden></span>
+          </button>
+          <div class="dropdown-menu" id="filter-menu" role="menu" hidden>
+            <div class="dropdown-section">Status</div>
+            <label class="dropdown-item" role="menuitem"><input type="checkbox" data-filter="pending" /> Pending</label>
+            <label class="dropdown-item" role="menuitem"><input type="checkbox" data-filter="completed" /> Completed</label>
+            <div class="dropdown-section">Priority</div>
+            <label class="dropdown-item" role="menuitem"><input type="checkbox" data-filter="high" /> High Priority</label>
+            <label class="dropdown-item" role="menuitem"><input type="checkbox" data-filter="medium" /> Medium Priority</label>
+            <label class="dropdown-item" role="menuitem"><input type="checkbox" data-filter="low" /> Low Priority</label>
+            <div class="dropdown-divider"></div>
+            <button id="clear-filters-btn" class="dropdown-item dropdown-item--action" role="menuitem">Clear All Filters</button>
+          </div>
+        </div>
+
+        <!-- Export dropdown -->
+        <div class="dropdown-wrapper" id="export-dropdown-wrapper">
+          <button id="export-btn" class="icon-btn" aria-label="Export tasks" aria-haspopup="true" aria-expanded="false">
+            <i data-feather="download"></i>
+          </button>
+          <div class="dropdown-menu" id="export-menu" role="menu" hidden>
+            <div class="dropdown-section">Export</div>
+            <button class="dropdown-item" id="export-pdf-btn" role="menuitem"><i data-feather="file-text"></i> Export as PDF</button>
+            <button class="dropdown-item" id="export-csv-btn" role="menuitem"><i data-feather="file"></i> Export as CSV</button>
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-section">Import</div>
+            <button class="dropdown-item" id="import-csv-btn" role="menuitem"><i data-feather="upload"></i> Import from CSV</button>
+          </div>
+        </div>
+
+        <!-- Add Task -->
+        <button id="add-task-btn" class="btn btn-primary" aria-label="Add new task">
+          <i data-feather="plus"></i>
+          <span class="btn-label">Add Task</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ---- PAGE CONTENT ---- -->
+    <div id="page-content" class="page-content">
+
+      <!-- ========== DASHBOARD VIEW ========== -->
+      <section id="view-dashboard" class="view active" aria-labelledby="dashboard-heading">
+
+        <!-- Stats Cards -->
+        <div class="stats-grid" role="list" aria-label="Task statistics">
+          <div class="stat-card stat-card--total" role="listitem" tabindex="0" data-view="tasks">
+            <div class="stat-icon"><i data-feather="layers"></i></div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-total">0</div>
+              <div class="stat-label">Total Tasks</div>
+            </div>
+            <div class="stat-sparkline" id="sparkline-total"></div>
+          </div>
+          <div class="stat-card stat-card--completed" role="listitem" tabindex="0" data-view="completed">
+            <div class="stat-icon"><i data-feather="check-circle"></i></div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-completed">0</div>
+              <div class="stat-label">Completed</div>
+            </div>
+            <div class="stat-sparkline" id="sparkline-completed"></div>
+          </div>
+          <div class="stat-card stat-card--pending" role="listitem" tabindex="0" data-view="tasks">
+            <div class="stat-icon"><i data-feather="clock"></i></div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-pending">0</div>
+              <div class="stat-label">Pending</div>
+            </div>
+            <div class="stat-sparkline" id="sparkline-pending"></div>
+          </div>
+          <div class="stat-card stat-card--overdue" role="listitem" tabindex="0" data-view="overdue">
+            <div class="stat-icon"><i data-feather="alert-triangle"></i></div>
+            <div class="stat-info">
+              <div class="stat-value" id="stat-overdue">0</div>
+              <div class="stat-label">Overdue</div>
+            </div>
+            <div class="stat-sparkline" id="sparkline-overdue"></div>
+          </div>
+        </div>
+
+        <!-- Progress Section -->
+        <div class="dashboard-progress-section">
+          <div class="progress-header">
+            <span class="progress-title">Overall Completion</span>
+            <span class="progress-pct" id="progress-pct">0%</span>
+          </div>
+          <div class="progress-bar-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" id="progress-bar-track">
+            <div class="progress-bar-fill" id="progress-bar-fill"></div>
+          </div>
+        </div>
+
+        <!-- Two column lower section -->
+        <div class="dashboard-lower">
+          <!-- Priority Distribution -->
+          <div class="dashboard-card" aria-label="Priority distribution">
+            <div class="card-header">
+              <h2 class="card-title"><i data-feather="pie-chart"></i> Priority Split</h2>
+            </div>
+            <div class="priority-bars" id="priority-bars">
+              <div class="pbar-row">
+                <span class="pbar-label">High</span>
+                <div class="pbar-track"><div class="pbar-fill pbar-high" id="pbar-high" style="width:0%"></div></div>
+                <span class="pbar-count" id="pbar-high-count">0</span>
+              </div>
+              <div class="pbar-row">
+                <span class="pbar-label">Med</span>
+                <div class="pbar-track"><div class="pbar-fill pbar-medium" id="pbar-medium" style="width:0%"></div></div>
+                <span class="pbar-count" id="pbar-medium-count">0</span>
+              </div>
+              <div class="pbar-row">
+                <span class="pbar-label">Low</span>
+                <div class="pbar-track"><div class="pbar-fill pbar-low" id="pbar-low" style="width:0%"></div></div>
+                <span class="pbar-count" id="pbar-low-count">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Category Distribution -->
+          <div class="dashboard-card" aria-label="Category distribution">
+            <div class="card-header">
+              <h2 class="card-title"><i data-feather="tag"></i> Categories</h2>
+            </div>
+            <div id="category-dist" class="category-dist"></div>
+          </div>
+
+          <!-- Recent Activity -->
+          <div class="dashboard-card dashboard-card--wide" aria-label="Recent tasks">
+            <div class="card-header">
+              <h2 class="card-title"><i data-feather="activity"></i> Recent Tasks</h2>
+              <button class="btn btn-ghost btn-sm" data-view="tasks">View All</button>
+            </div>
+            <div id="recent-tasks-list" class="recent-tasks-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== TASKS VIEW ========== -->
+      <section id="view-tasks" class="view" aria-labelledby="tasks-heading">
+        <div class="view-header">
+          <h1 id="tasks-heading" class="view-title"></h1>
+          <span class="view-count" id="tasks-count-label"></span>
+        </div>
+
+        <!-- Sort Controls -->
+        <div class="sort-bar" role="toolbar" aria-label="Sort options">
+          <span class="sort-label">Sort by:</span>
+          <button class="sort-btn active" data-sort="createdAt" aria-pressed="true">Date Added</button>
+          <button class="sort-btn" data-sort="dueDate" aria-pressed="false">Due Date</button>
+          <button class="sort-btn" data-sort="priority" aria-pressed="false">Priority</button>
+          <button class="sort-btn" data-sort="title" aria-pressed="false">Title</button>
+          <button class="sort-direction-btn icon-btn" id="sort-dir-btn" aria-label="Toggle sort direction">
+            <i data-feather="arrow-up" id="sort-dir-icon"></i>
+          </button>
+        </div>
+
+        <!-- Task List -->
+        <div id="task-list" class="task-list" role="list" aria-label="Task list" aria-dropeffect="move"></div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="empty-state" hidden>
+          <div class="empty-illustration">
+            <svg viewBox="0 0 200 180" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <ellipse cx="100" cy="155" rx="70" ry="12" fill="currentColor" opacity="0.08"/>
+              <rect x="40" y="30" width="120" height="110" rx="12" fill="currentColor" opacity="0.1"/>
+              <rect x="55" y="50" width="90" height="8" rx="4" fill="currentColor" opacity="0.25"/>
+              <rect x="55" y="67" width="65" height="8" rx="4" fill="currentColor" opacity="0.2"/>
+              <rect x="55" y="84" width="80" height="8" rx="4" fill="currentColor" opacity="0.15"/>
+              <circle cx="100" cy="85" r="38" fill="currentColor" opacity="0.08"/>
+              <path d="M85 85 L95 95 L118 72" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.4"/>
+            </svg>
+          </div>
+          <h3 class="empty-title" id="empty-title">No tasks here yet!</h3>
+          <p class="empty-desc" id="empty-desc">Add your first task to get started.</p>
+          <button class="btn btn-primary" id="empty-add-btn">
+            <i data-feather="plus"></i> Add Task
+          </button>
+        </div>
+      </section>
+
+    </div><!-- /page-content -->
+  </main>
+
+  <!-- Mobile overlay -->
+  <div id="mobile-overlay" class="mobile-overlay" hidden aria-hidden="true"></div>
+
+  <!-- Floating Action Button (mobile) -->
+  <button id="fab-btn" class="fab" aria-label="Add new task">
+    <i data-feather="plus"></i>
+  </button>
+
+  <script src="script.js"></script>
+</body>
+</html>
